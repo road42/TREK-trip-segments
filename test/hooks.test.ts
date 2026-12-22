@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildDayIndex, resolveAll } from '../src/shared/drift';
+import { buildDayIndex, handovers, resolveAll } from '../src/shared/drift';
 import { allocateBudget, cleanPath, decimate, isFiniteLatLng } from '../src/server/geometry';
 import { buildItems } from '../src/server/hooks/day-schedule';
 import { buildTints } from '../src/server/hooks/day-tint';
-import { buildFeatures } from '../src/server/hooks/map-layer';
+import { buildFeatures, buildNightStops } from '../src/server/hooks/map-layer';
 import { buildSections } from '../src/server/hooks/pdf-section';
 import { countsForSegment } from '../src/shared/filter';
 import { buildCards } from '../src/server/hooks/trip-card';
 import { MAX_SEGMENTS_PER_TRIP } from '../src/shared/limits';
-import type { HostDay } from '../src/shared/host-types';
+import type { HostAccommodation, HostDay } from '../src/shared/host-types';
 import type { Point } from '../src/server/geometry';
-import { DEFAULT_TINT_MODE, coerceTintMode } from '../src/shared/types';
+import { DEFAULT_MAP_LINE_MODE, DEFAULT_TINT_MODE, coerceMapLineMode, coerceTintMode } from '../src/shared/types';
 import type { SegmentRow } from '../src/shared/types';
 
 /** Host caps, restated here so a test failure names the real limit. */
@@ -252,6 +252,108 @@ describe('mapLayerProvider', () => {
   });
 });
 
+describe('map lines through stays (#6)', () => {
+  const HOTEL: [number, number] = [35.5, 24.0];
+
+  const stay = (id: number, startDayId: number, endDayId: number, at: [number, number] = HOTEL): HostAccommodation => ({
+    id,
+    trip_id: 1,
+    start_day_id: startDayId,
+    end_day_id: endDayId,
+    place_lat: at[0],
+    place_lng: at[1],
+  });
+
+  it('covers every night up to, but not including, the check-out day', () => {
+    const idx = buildDayIndex(daysWithStops(6, 0));
+    const nights = buildNightStops([stay(1, 1001, 1004)], idx); // positions 2..5
+
+    expect([...nights.keys()]).toEqual([2, 3, 4]);
+  });
+
+  it('counts a same-day stay for its one day', () => {
+    const idx = buildDayIndex(daysWithStops(3, 0));
+    expect([...buildNightStops([stay(1, 1001, 1001)], idx).keys()]).toEqual([2]);
+  });
+
+  it('lets the earlier stay win a doubly-booked night, whatever the row order', () => {
+    const idx = buildDayIndex(daysWithStops(5, 0));
+    const early = stay(1, 1000, 1003, [10, 10]);
+    const late = stay(2, 1002, 1004, [20, 20]);
+
+    for (const rows of [[early, late], [late, early]]) {
+      const nights = buildNightStops(rows, idx);
+      expect(nights.get(3)).toEqual([10, 10]); // both cover it; the earlier start wins
+      expect(nights.get(4)).toEqual([20, 20]); // the earlier one has checked out
+    }
+  });
+
+  it('ignores a stay with no usable coordinates or off the timeline', () => {
+    const idx = buildDayIndex(daysWithStops(3, 0));
+    const unplaced = { ...stay(1, 1000, 1002), place_lat: null, place_lng: null };
+    const elsewhere = stay(2, 9000, 9001);
+
+    expect(buildNightStops([unplaced, elsewhere], idx).size).toBe(0);
+  });
+
+  it('collapses the duplicate rows a stay with two bookings comes back as', () => {
+    const idx = buildDayIndex(daysWithStops(3, 0));
+    const a = { ...stay(1, 1000, 1002), reservation_title: 'A' };
+    const b = { ...a, reservation_title: 'B' };
+
+    expect([...buildNightStops([a, b], idx).keys()]).toEqual([1, 2]);
+  });
+
+  it('returns to the stay at the end of each day of the leg', () => {
+    const days = daysWithStops(3, 2);
+    const idx = buildDayIndex(days);
+    const nights = buildNightStops([stay(1, 1000, 1002)], idx); // nights after days 1 and 2
+
+    const [feature] = buildFeatures(resolveAll([row(1, 1, 3)], idx), days, nights);
+    const points = feature?.points ?? [];
+
+    // 2 stops + hotel, 2 stops + hotel, 2 stops (checked out on day 3).
+    expect(points).toHaveLength(8);
+    expect(points[2]).toEqual(HOTEL);
+    expect(points[5]).toEqual(HOTEL);
+    expect(points[7]).not.toEqual(HOTEL);
+  });
+
+  it('does not draw the stay twice when it is already the last stop of the day', () => {
+    const days = daysWithStops(2, 1);
+    days[0]!.assignments!.push({ id: 99, day_id: 1000, place_id: 99, order_index: 1, place: { id: 99, name: 'Hotel', lat: HOTEL[0], lng: HOTEL[1] } });
+    const idx = buildDayIndex(days);
+
+    const [feature] = buildFeatures(resolveAll([row(1, 1, 2)], idx), days, buildNightStops([stay(1, 1000, 1001)], idx));
+    expect(feature?.points).toHaveLength(3); // stop, hotel, next day's stop
+  });
+
+  it('gives a leg with only a stay a circle at the stay', () => {
+    const days = daysWithStops(3, 0);
+    const idx = buildDayIndex(days);
+
+    const [feature] = buildFeatures(resolveAll([row(1, 1, 3)], idx), days, buildNightStops([stay(1, 1000, 1003)], idx));
+    expect(feature).toMatchObject({ type: 'circle', center: HOTEL });
+  });
+
+  it('still fits every host budget once stays are threaded in', () => {
+    const days = daysWithStops(200, 50);
+    const idx = buildDayIndex(days);
+    const rows = Array.from({ length: MAX_SEGMENTS_PER_TRIP }, (_, i) => row(i + 1, i * 5 + 1, i * 5 + 5));
+    const nights = buildNightStops([stay(1, 1000, 1199)], idx);
+
+    const features = buildFeatures(resolveAll(rows, idx), days, nights);
+    expect(vertexCount(features)).toBeLessThanOrEqual(HOST_MAX_VERTICES);
+    expect(features).toHaveLength(MAX_SEGMENTS_PER_TRIP);
+  });
+
+  it('coerces the stored map-line mode, defaulting to stops and stays', () => {
+    for (const mode of ['with-stays', 'stops-only', 'off'] as const) expect(coerceMapLineMode(mode)).toBe(mode);
+    for (const junk of [undefined, null, '', 'on', 1]) expect(coerceMapLineMode(junk)).toBe(DEFAULT_MAP_LINE_MODE);
+    expect(DEFAULT_MAP_LINE_MODE).toBe('with-stays');
+  });
+});
+
 describe('pdfSectionProvider', () => {
   const days = daysWithStops(12, 2);
   const idx = buildDayIndex(days);
@@ -299,11 +401,28 @@ describe('pdfSectionProvider', () => {
         { id: 601, trip_id: 1, start_day_id: 1000, end_day_id: 1002, reservation_title: 'B' },
       ],
       idx,
+      undefined,
     );
 
     expect(counts.places).toBe(6); // 3 days x 2 stops
     expect(counts.bookings).toBe(1); // the partner booking is excluded
     expect(counts.stays).toBe(1); // the duplicate join row is folded
+  });
+
+  /**
+   * #11: Mahé 3–4 → Praslin 5–9 → Mahé 10–12. end_day_id is the check-out day,
+   * so each hotel's last day is the next leg's first — and it used to count there.
+   */
+  it('counts a stay in the legs where it is slept in, not where it is checked out of', () => {
+    const views = resolveAll([row(1, 3, 4), row(2, 5, 9), row(3, 10, 12)], idx);
+    const stays: HostAccommodation[] = [
+      { id: 1, trip_id: 1, start_day_id: 1002, end_day_id: 1004 }, // Mahé: nights 3–4, out on day 5
+      { id: 2, trip_id: 1, start_day_id: 1004, end_day_id: 1009 }, // Praslin: nights 5–9, out on day 10
+      { id: 3, trip_id: 1, start_day_id: 1009, end_day_id: 1011 }, // Mahé: nights 10–11, out on day 12
+      { id: 4, trip_id: 1, start_day_id: 1011, end_day_id: 1011 }, // day-use room on day 12
+    ];
+
+    expect(views.map((v) => countsForSegment(v, days, [], stays, idx, undefined).stays)).toEqual([1, 1, 2]);
   });
 });
 
@@ -501,5 +620,89 @@ describe('dayTintProvider', () => {
   it('keeps labels inside the host cap', () => {
     const tints = buildTints(resolveAll([row(1, 1, 2, 'x'.repeat(200))], idx), idx);
     expect(tints.every((t) => (t.label ?? '').length <= 60 && (t.label ?? '').length > 0)).toBe(true);
+  });
+});
+
+describe('travel days shared by two legs (#10)', () => {
+  const days = daysWithStops(12, 2);
+  const idx = buildDayIndex(days);
+  const TOKYO = '#2563EB';
+  const KYOTO = '#DC2626';
+  const legs = () =>
+    resolveAll([{ ...row(1, 1, 5, 'Tokyo'), color: TOKYO }, { ...row(2, 5, 9, 'Kyoto'), color: KYOTO }], idx);
+
+  it('tints the travel day once, the header in the leg left and the badge in the leg reached', () => {
+    const tints = buildTints(legs(), idx, 'header-badge');
+    const day5 = tints.filter((t) => t.dayId === 1004);
+
+    expect(tints).toHaveLength(9); // days 1–9, the travel day counted once
+    expect(day5).toEqual([{ dayId: 1004, headerColor: TOKYO, badgeColor: KYOTO, label: 'Tokyo → Kyoto' }]);
+    expect(tints.find((t) => t.dayId === 1003)).toMatchObject({ headerColor: TOKYO, badgeColor: TOKYO });
+    expect(tints.find((t) => t.dayId === 1005)).toMatchObject({ headerColor: KYOTO, badgeColor: KYOTO });
+  });
+
+  it('splits the travel day in every tint mode, and the badge always names the leg reached', () => {
+    const day5 = (mode: 'full-day' | 'badge-only') => buildTints(legs(), idx, mode).find((t) => t.dayId === 1004);
+
+    expect(day5('full-day')).toEqual({
+      dayId: 1004,
+      headerColor: TOKYO,
+      badgeColor: KYOTO,
+      activityColor: KYOTO,
+      label: 'Tokyo → Kyoto',
+    });
+    expect(day5('badge-only')).toEqual({ dayId: 1004, badgeColor: KYOTO, label: 'Tokyo → Kyoto' });
+  });
+
+  it('keeps the travel-day tooltip within the host limit for long names', () => {
+    const long = resolveAll([row(1, 1, 5, 'x'.repeat(60)), row(2, 5, 9, 'y'.repeat(60))], idx);
+    const label = buildTints(long, idx).find((t) => t.dayId === 1004)?.label ?? '';
+    expect(label.length).toBeLessThanOrEqual(60);
+    expect(label.startsWith('x')).toBe(true);
+  });
+
+  it('marks the travel day with one banner, naming the leg it comes from', () => {
+    const items = buildItems(legs(), idx);
+
+    expect(items.map((i) => i.id)).toEqual(['seg-1-start', 'seg-2-start', 'seg-2-end']);
+    expect(items[1]).toMatchObject({ dayId: 1004, position: 'start' });
+    expect(items[1]?.label).toBe('Kyoto begins - leg 2 of 2, 5 days, travel day from Tokyo');
+  });
+
+  it('keeps a travel-day banner within the host limit for long names', () => {
+    const long = resolveAll([row(1, 1, 5, 'x'.repeat(60)), row(2, 5, 9, 'y'.repeat(60))], idx);
+    expect(buildItems(long, idx).every((i) => i.label.length <= 120)).toBe(true);
+  });
+
+  it('draws the travel day in both lines, but only the leg reached goes to sleep there', () => {
+    const TOKYO_HOTEL: [number, number] = [10, 10];
+    const KYOTO_HOTEL: [number, number] = [20, 20];
+    const nights = new Map<number, [number, number]>([
+      [4, TOKYO_HOTEL],
+      [5, KYOTO_HOTEL],
+      [6, KYOTO_HOTEL],
+    ]);
+    const [tokyo, kyoto] = buildFeatures(legs(), days, nights);
+    const day5Stop = [days[4]!.assignments![1]!.place!.lat, days[4]!.assignments![1]!.place!.lng];
+
+    expect(tokyo?.points?.at(-1)).toEqual(day5Stop); // ends at the last stop of the travel day
+    expect(tokyo?.points).not.toContainEqual(KYOTO_HOTEL);
+    expect(kyoto?.points?.[0]).toEqual([days[4]!.assignments![0]!.place!.lat, days[4]!.assignments![0]!.place!.lng]);
+    expect(kyoto?.points).toContainEqual(KYOTO_HOTEL);
+  });
+
+  it('counts the travel day\'s places and bookings in both legs, its night only in the leg reached', () => {
+    const views = legs();
+    const h = handovers(views);
+    const bookings = [{ id: 1, trip_id: 1, title: 'Shinkansen', day_id: 1004 }];
+    const stays: HostAccommodation[] = [
+      { id: 1, trip_id: 1, start_day_id: 1000, end_day_id: 1004 }, // Tokyo hotel, out on day 5
+      { id: 2, trip_id: 1, start_day_id: 1004, end_day_id: 1009 }, // Kyoto hotel, in on day 5
+    ];
+    const counts = views.map((v) => countsForSegment(v, days, bookings, stays, idx, h.get(v.id)));
+
+    expect(counts.map((c) => c.places)).toEqual([10, 10]);
+    expect(counts.map((c) => c.bookings)).toEqual([1, 1]);
+    expect(counts.map((c) => c.stays)).toEqual([1, 1]);
   });
 });

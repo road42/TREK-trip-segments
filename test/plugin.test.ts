@@ -4,6 +4,7 @@ import { HOOK_PERMISSION, KNOWN_PERMISSIONS } from 'trek-plugin-sdk';
 import manifest from '../trek-plugin.json';
 import plugin from '../src/server/index';
 import { SQL_INSERT_IF_FREE, SQL_LIST } from '../src/server/repo';
+import { mcpToolDeclarations } from '../src/server/mcp-tools';
 import { makeDays } from './helpers';
 
 describe('manifest and code agree', () => {
@@ -32,7 +33,7 @@ describe('manifest and code agree', () => {
    */
   it('never ships a permission outside the TREK line it targets', () => {
     for (const permission of manifest.permissions) {
-      expect(KNOWN_PERMISSIONS, `${permission} is not a permission TREK 4 knows`).toContain(permission);
+      expect(KNOWN_PERMISSIONS, `${permission} is not a permission the targeted TREK knows`).toContain(permission);
     }
   });
 
@@ -49,6 +50,15 @@ describe('manifest and code agree', () => {
     expect(field?.scope).toBe('user');
     expect(field?.input_type).toBe('select');
     expect(field?.options?.map((o) => o.value)).toEqual(['full-day', 'header-badge', 'badge-only', 'off']);
+  });
+
+  it('declares the map-lines setting as a per-user select', () => {
+    const field = manifest.settings?.find((s) => s.key === 'mapLines');
+
+    expect(field).toBeDefined();
+    expect(field?.scope).toBe('user');
+    expect(field?.input_type).toBe('select');
+    expect(field?.options?.map((o) => o.value)).toEqual(['with-stays', 'stops-only', 'off']);
   });
 
   it('declares db:own and db:read:trips, which every route depends on', () => {
@@ -197,6 +207,50 @@ describe('provider hooks the host can actually reach', () => {
     });
   });
 
+  describe('the map-lines setting (#3, #6)', () => {
+    const HOTEL = [35.0, 135.75];
+    const located = makeDays(12, { startDate: '2026-04-10' }).map((day, i) => ({
+      ...day,
+      assignments: [{ id: i, day_id: day.id, place_id: i, order_index: 0, place: { id: i, name: `Stop ${i}`, lat: 34 + i * 0.01, lng: 135 } }],
+    }));
+
+    const layers = (userSettings: Record<string, unknown>) =>
+      createMockHost({
+        actingUserId: 1,
+        grants: manifest.permissions,
+        userSettings,
+        trips: {
+          1: {
+            members: [1],
+            data: { id: 1, title: 'Japan' },
+            days: located,
+            reservations: [],
+            // Kyoto (days 5-8): a hotel for the nights of days 5, 6 and 7.
+            accommodations: [{ id: 1, trip_id: 1, start_day_id: 105, end_day_id: 108, place_lat: HOTEL[0], place_lng: HOTEL[1] }],
+          },
+        },
+        queryResults: { [SQL_LIST]: SEGMENTS },
+      })
+        .run(asSdkPlugin(plugin))
+        .hook<Array<{ features: Array<{ points?: number[][] }> }>>('mapLayerProvider', 'getLayers', 1);
+
+    it('threads each night\'s stay into the line by default', async () => {
+      const [layer] = await layers({});
+      // Kyoto: 4 stops plus the hotel after each of its first three days.
+      expect(layer?.features[1]?.points).toHaveLength(7);
+      expect(layer?.features[1]?.points?.[1]).toEqual(HOTEL);
+    });
+
+    it('follows the planned stops alone when asked to', async () => {
+      const [layer] = await layers({ mapLines: 'stops-only' });
+      expect(layer?.features[1]?.points).toHaveLength(4);
+    });
+
+    it('draws nothing when the user turned the lines off', async () => {
+      expect(await layers({ mapLines: 'off' })).toEqual([]);
+    });
+  });
+
   /**
    * The failure the grant test cannot see: a hook the host refuses to call. If
    * a permission is ever dropped from the manifest these prove the hook goes
@@ -219,23 +273,55 @@ describe('provider hooks the host can actually reach', () => {
 });
 
 describe('MCP tools', () => {
-  const tool = (name: string) => {
-    const found = plugin.mcpTools?.find((candidate) => candidate.name === name);
-    if (!found) throw new Error(`missing MCP tool ${name}`);
-    return found;
-  };
+  type McpResult = { content?: Array<{ type: string; text: string }>; isError?: boolean } & Record<string, unknown>;
+  const call = (host: ReturnType<typeof hostFor>, name: string, args: unknown) =>
+    host.run(asSdkPlugin(plugin)).hook('mcpToolProvider', 'callTool', { name, args }) as Promise<McpResult>;
+  const declared = () => manifest.capabilities.mcpTools;
+
+  /**
+   * TREK advertises the INTERSECTION of the manifest's capabilities.mcpTools and
+   * the hook's `tools` list, and drops the rest without a word. So the manifest
+   * entry must match the code exactly — a stale description or schema in
+   * trek-plugin.json is what the assistant would actually be shown.
+   */
+  it('declares in the manifest exactly the tools the code implements', () => {
+    expect(declared()).toEqual(mcpToolDeclarations);
+    expect(plugin.hooks?.mcpToolProvider?.tools).toEqual(declared().map((tool) => tool.name));
+  });
 
   it('declares a complete, collision-resistant segment tool set', () => {
-    expect(plugin.mcpTools?.map((candidate) => candidate.name)).toEqual([
+    expect(declared().map((tool) => tool.name)).toEqual([
       'list_trip_segments',
       'get_trip_segment',
       'create_trip_segment',
       'update_trip_segment',
       'delete_trip_segment',
     ]);
-    expect(tool('list_trip_segments').annotations?.readOnlyHint).toBe(true);
-    expect(tool('create_trip_segment').annotations?.readOnlyHint).toBe(false);
-    expect(tool('delete_trip_segment').annotations?.destructiveHint).toBe(true);
+    const byName = (name: string) => declared().find((tool) => tool.name === name);
+    expect(byName('list_trip_segments')?.annotations?.readOnlyHint).toBe(true);
+    expect(byName('create_trip_segment')?.annotations?.readOnlyHint).toBe(false);
+    expect(byName('delete_trip_segment')?.annotations?.destructiveHint).toBe(true);
+  });
+
+  /** On TREK 4.0.0 `mcp:tools` is an unknown permission, and an unknown permission fails the install. */
+  it('targets TREK 4.1.0 or newer, the first release that knows mcp:tools', () => {
+    expect(manifest.permissions).toContain('mcp:tools');
+    const floor = /^>=(\d+)\.(\d+)\.(\d+)\b/.exec(manifest.trek)?.slice(1).map(Number);
+    expect(floor, `unexpected trek range ${manifest.trek}`).toBeDefined();
+    const [major = 0, minor = 0] = floor ?? [];
+    expect(major > 4 || (major === 4 && minor >= 1), `trek range ${manifest.trek} admits 4.0.x`).toBe(true);
+  });
+
+  it('is never called without the mcp:tools grant', async () => {
+    const ungranted = createMockHost({
+      actingUserId: 1,
+      grants: manifest.permissions.filter((p) => p !== 'mcp:tools'),
+      trips: {},
+    });
+
+    await expect(
+      ungranted.run(asSdkPlugin(plugin)).hook('mcpToolProvider', 'callTool', { name: 'list_trip_segments', args: { tripId: 1 } }),
+    ).rejects.toThrow(/mcp:tools/);
   });
 
   it('uses the existing authenticated write path and broadcasts a successful MCP create', async () => {
@@ -244,21 +330,49 @@ describe('MCP tools', () => {
     ];
     const host = hostFor([1], { [SQL_INSERT_IF_FREE]: created });
 
-    const result = await tool('create_trip_segment').handler(
-      { tripId: 1, name: 'Tokyo', color: '#123abc', start_day: 1, end_day: 5 },
-      host.ctx as never,
-    );
+    const result = await call(host, 'create_trip_segment', { tripId: 1, name: 'Tokyo', color: '#123abc', start_day: 1, end_day: 5 });
 
+    expect(result.isError).toBeUndefined();
     expect(result).toMatchObject({ ok: true, segment: { id: 7, name: 'Tokyo', color: '#123ABC' } });
     expect(host.broadcasts).toHaveLength(1);
   });
 
-  it('does not let an MCP caller manage a trip they cannot access', async () => {
-    const host = hostFor([2]);
+  it('lists a trip the caller belongs to', async () => {
+    const result = await call(hostFor([1], { [SQL_LIST]: SEGMENTS }), 'list_trip_segments', { tripId: 1 });
 
-    const result = await tool('list_trip_segments').handler({ tripId: 1 }, host.ctx as never);
+    expect(result).toMatchObject({ ok: true, dayCount: 12 });
+    expect((result.segments as Array<{ name: string }>).map((s) => s.name)).toEqual(['Tokyo', 'Kyoto']);
+  });
 
-    expect(result).toMatchObject({ ok: false, status: 404, error: 'not_found' });
+  /**
+   * The host serialises whatever comes back into a SUCCESSFUL result unless it
+   * is flagged, so a refused call must carry isError or the model reads it as done.
+   */
+  it('reports a trip the caller cannot access as a tool error', async () => {
+    const result = await call(hostFor([2]), 'list_trip_segments', { tripId: 1 });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content?.[0]?.text ?? '')).toMatchObject({ ok: false, status: 404, error: 'not_found' });
+  });
+
+  it('reports a rejected write as a tool error, keeping the validation detail', async () => {
+    const result = await call(hostFor([1], { [SQL_LIST]: SEGMENTS }), 'create_trip_segment', {
+      tripId: 1,
+      name: 'Osaka',
+      color: '#123abc',
+      start_day: 3,
+      end_day: 6,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content?.[0]?.text ?? '')).toMatchObject({ ok: false });
+  });
+
+  it('answers an unknown tool or non-object arguments with a tool error, not a crash', async () => {
+    const host = hostFor([1]);
+
+    expect(await call(host, 'drop_everything', {})).toMatchObject({ isError: true });
+    expect(await call(host, 'list_trip_segments', null)).toMatchObject({ isError: true });
   });
 });
 
@@ -354,6 +468,83 @@ describe('overview', () => {
     expect(body.segments[1]).toMatchObject({ effStart: 10, effEnd: 12, effLength: 3 });
     expect(body.segments[2]).toMatchObject({ effStart: null, effEnd: null, effLength: 0 });
     expect(body.uncovered).toEqual([[6, 9]]);
+  });
+});
+
+describe('segment detail', () => {
+  // #11: the previous leg's hotel is checked out of on day 6, the first day of
+  // Kyoto, and must not be listed as one of Kyoto's stays.
+  it('lists only the stays with a night inside the leg, with their full dates', async () => {
+    const rows = [
+      { id: 1, trip_id: 1, name: 'Tokyo', tone: 'default', start_day: 1, end_day: 5, created_at: 'x', updated_at: 'x' },
+      { id: 2, trip_id: 1, name: 'Kyoto', tone: 'warn', start_day: 6, end_day: 12, created_at: 'x', updated_at: 'x' },
+    ];
+    const driver = createMockHost({
+      actingUserId: 1,
+      grants: manifest.permissions,
+      trips: {
+        1: {
+          members: [1],
+          data: { id: 1, title: 'Japan', start_date: '2026-04-10', end_date: '2026-04-21' },
+          days: makeDays(12, { startDate: '2026-04-10' }),
+          reservations: [],
+          accommodations: [
+            { id: 1, trip_id: 1, start_day_id: 101, end_day_id: 106, place_name: 'Tokyo hotel' },
+            { id: 2, trip_id: 1, start_day_id: 106, end_day_id: 112, place_name: 'Kyoto ryokan' },
+          ],
+        },
+      },
+      queryResults: { [SQL_LIST]: rows },
+    }).run(asSdkPlugin(plugin));
+
+    const detail = async (id: number) =>
+      JSON.parse(String((await driver.route(ROUTE('/segment-detail'), { query: { tripId: '1', id: String(id) } })).body));
+
+    expect((await detail(1)).stays).toMatchObject([{ placeName: 'Tokyo hotel', fromPos: 1, toPos: 6, nights: 5 }]);
+    expect((await detail(2)).stays).toMatchObject([{ placeName: 'Kyoto ryokan', fromPos: 6, toPos: 12, nights: 6 }]);
+
+    const overview = JSON.parse(String((await driver.route(ROUTE('/overview'), { query: { tripId: '1' } })).body));
+    expect(overview.segments.map((s: { counts: { stays: number } }) => s.counts.stays)).toEqual([1, 1]);
+  });
+  // #10: Tokyo 1–5 and Kyoto 5–12 share day 5. The day shows in both legs, its
+  // night (the ryokan) only in Kyoto.
+  it('shows a travel day in both legs, and its night only in the leg reached', async () => {
+    const rows = [
+      { id: 1, trip_id: 1, name: 'Tokyo', tone: 'default', start_day: 1, end_day: 5, created_at: 'x', updated_at: 'x' },
+      { id: 2, trip_id: 1, name: 'Kyoto', tone: 'warn', start_day: 5, end_day: 12, created_at: 'x', updated_at: 'x' },
+    ];
+    const driver = createMockHost({
+      actingUserId: 1,
+      grants: manifest.permissions,
+      trips: {
+        1: {
+          members: [1],
+          data: { id: 1, title: 'Japan', start_date: '2026-04-10', end_date: '2026-04-21' },
+          days: makeDays(12, { startDate: '2026-04-10' }),
+          reservations: [],
+          accommodations: [
+            { id: 1, trip_id: 1, start_day_id: 101, end_day_id: 105, place_name: 'Tokyo hotel' },
+            { id: 2, trip_id: 1, start_day_id: 105, end_day_id: 112, place_name: 'Kyoto ryokan' },
+          ],
+        },
+      },
+      queryResults: { [SQL_LIST]: rows },
+    }).run(asSdkPlugin(plugin));
+
+    const detail = async (id: number) =>
+      JSON.parse(String((await driver.route(ROUTE('/segment-detail'), { query: { tripId: '1', id: String(id) } })).body));
+    const tokyo = await detail(1);
+    const kyoto = await detail(2);
+
+    expect(tokyo.days.at(-1)).toMatchObject({ pos: 5, travel: { from: 'Tokyo', to: 'Kyoto' } });
+    expect(kyoto.days[0]).toMatchObject({ pos: 5, travel: { from: 'Tokyo', to: 'Kyoto' } });
+    expect(kyoto.days[1].travel).toBeNull();
+    expect(tokyo.stays.map((s: { placeName: string }) => s.placeName)).toEqual(['Tokyo hotel']);
+    expect(kyoto.stays.map((s: { placeName: string }) => s.placeName)).toEqual(['Kyoto ryokan']);
+
+    const overview = JSON.parse(String((await driver.route(ROUTE('/overview'), { query: { tripId: '1' } })).body));
+    expect(overview.segments.map((s: { effLength: number }) => s.effLength)).toEqual([5, 8]);
+    expect(overview.uncovered).toEqual([]);
   });
 });
 
