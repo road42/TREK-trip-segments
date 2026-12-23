@@ -707,21 +707,10 @@ html[data-fill] body.trek-ui {
     }
   });
 
-  // src/shared/limits.ts
-  var MAX_SEGMENTS_PER_TRIP, NAME_MAX, MAX_TRIP_DAYS;
-  var init_limits = __esm({
-    "src/shared/limits.ts"() {
-      "use strict";
-      MAX_SEGMENTS_PER_TRIP = 40;
-      NAME_MAX = 60;
-      MAX_TRIP_DAYS = 3650;
-    }
-  });
-
-  // client-src/i18n/de.ts
+  // src/shared/i18n/de.ts
   var de;
   var init_de = __esm({
-    "client-src/i18n/de.ts"() {
+    "src/shared/i18n/de.ts"() {
       "use strict";
       de = {
         // Counts
@@ -861,10 +850,10 @@ html[data-fill] body.trek-ui {
     }
   });
 
-  // client-src/i18n/en.ts
+  // src/shared/i18n/en.ts
   var en;
   var init_en = __esm({
-    "client-src/i18n/en.ts"() {
+    "src/shared/i18n/en.ts"() {
       "use strict";
       en = {
         // Counts
@@ -1004,9 +993,8 @@ html[data-fill] body.trek-ui {
     }
   });
 
-  // client-src/i18n/index.ts
-  function language() {
-    const tag = document.documentElement.lang;
+  // src/shared/i18n/index.ts
+  function matchLanguage(tag) {
     return [tag, tag.split("-")[0] ?? ""].find((code) => Object.hasOwn(LANGUAGES, code)) ?? "en";
   }
   function lookup(lang, key, count) {
@@ -1014,9 +1002,47 @@ html[data-fill] body.trek-ui {
     const form = typeof count === "number" ? new Intl.PluralRules(lang).select(count) : "other";
     return (form === "other" ? void 0 : messages?.[`${key}.${form}`]) ?? messages?.[key];
   }
-  function t(key, params = {}) {
-    const text = lookup(language(), key, params.count) ?? lookup("en", key, params.count) ?? key;
+  function translate(lang, key, params = {}) {
+    const text = lookup(lang, key, params.count) ?? lookup("en", key, params.count) ?? key;
     return text.replace(/\{(\w+)\}/g, (placeholder, name) => String(params[name] ?? placeholder));
+  }
+  function formatDate(lang, y, m, d, opts) {
+    const key = `${lang}:${JSON.stringify(opts)}`;
+    let formatter = formatters.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(lang, { ...opts, timeZone: "UTC" });
+      formatters.set(key, formatter);
+    }
+    return formatter.format(Date.UTC(y, m - 1, d));
+  }
+  var LANGUAGES, formatters;
+  var init_i18n = __esm({
+    "src/shared/i18n/index.ts"() {
+      "use strict";
+      init_de();
+      init_en();
+      LANGUAGES = { en, de };
+      formatters = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/shared/limits.ts
+  var MAX_SEGMENTS_PER_TRIP, NAME_MAX, MAX_TRIP_DAYS;
+  var init_limits = __esm({
+    "src/shared/limits.ts"() {
+      "use strict";
+      MAX_SEGMENTS_PER_TRIP = 40;
+      NAME_MAX = 60;
+      MAX_TRIP_DAYS = 3650;
+    }
+  });
+
+  // client-src/i18n.ts
+  function language() {
+    return matchLanguage(document.documentElement.lang);
+  }
+  function t(key, params) {
+    return translate(language(), key, params);
   }
   function listLabel(items) {
     return new Intl.ListFormat(language(), { type: "conjunction" }).format(items);
@@ -1031,39 +1057,28 @@ html[data-fill] body.trek-ui {
   function dayRangeLabel(from, to) {
     return from === to ? t("day", { day: from }) : t("dayRange", { from, to });
   }
-  function formatDate(y, m, d, opts) {
-    const key = `${language()}:${JSON.stringify(opts)}`;
-    let formatter = formatters.get(key);
-    if (!formatter) {
-      formatter = new Intl.DateTimeFormat(language(), { ...opts, timeZone: "UTC" });
-      formatters.set(key, formatter);
-    }
-    return formatter.format(Date.UTC(y, m - 1, d));
-  }
   function shortDate(iso) {
     const parts = dateParts(iso);
-    return parts ? formatDate(parts.y, parts.m, parts.d, { month: "short", day: "numeric" }) : null;
+    return parts ? formatDate(language(), parts.y, parts.m, parts.d, { month: "short", day: "numeric" }) : null;
   }
   function monthLabel(year, month1) {
-    return formatDate(year, month1, 1, { month: "long", year: "numeric" });
+    return formatDate(language(), year, month1, 1, { month: "long", year: "numeric" });
   }
   function weekdays() {
-    return Array.from({ length: 7 }, (_, i) => formatDate(2024, 1, 1 + i, { weekday: "short" }));
+    return Array.from({ length: 7 }, (_, i) => formatDate(language(), 2024, 1, 1 + i, { weekday: "short" }));
   }
   function segmentRangeLabel(from, to, fromDate, toDate) {
     const dates = [.../* @__PURE__ */ new Set([shortDate(fromDate), shortDate(toDate)])].filter(Boolean).join(` ${EN_DASH2} `);
     return dates ? `${dayRangeLabel(from, to)} ${MIDDLE_DOT} ${dates}` : dayRangeLabel(from, to);
   }
-  var LANGUAGES, formatters, EN_DASH2, MIDDLE_DOT;
-  var init_i18n = __esm({
-    "client-src/i18n/index.ts"() {
+  var EN_DASH2, MIDDLE_DOT;
+  var init_i18n2 = __esm({
+    "client-src/i18n.ts"() {
       "use strict";
       init_format();
-      init_limits();
-      init_de();
+      init_i18n();
       init_en();
-      LANGUAGES = { en, de };
-      formatters = /* @__PURE__ */ new Map();
+      init_limits();
       EN_DASH2 = "\u2013";
       MIDDLE_DOT = "\xB7";
     }
@@ -1165,7 +1180,7 @@ html[data-fill] body.trek-ui {
   var init_bridge = __esm({
     "client-src/bridge.ts"() {
       "use strict";
-      init_i18n();
+      init_i18n2();
       missingKitReported = false;
       ApiError = class extends Error {
         constructor(code, message) {
@@ -1623,7 +1638,7 @@ html[data-fill] body.trek-ui {
       init_drift();
       init_palette();
       init_format();
-      init_i18n();
+      init_i18n2();
     }
   });
 
@@ -1827,7 +1842,7 @@ html[data-fill] body.trek-ui {
       init_dom();
       init_palette();
       init_limits();
-      init_i18n();
+      init_i18n2();
       init_validate();
       KEY_ATTR = "editorKey";
     }
@@ -1983,7 +1998,7 @@ html[data-fill] body.trek-ui {
       init_bridge();
       init_palette();
       init_format();
-      init_i18n();
+      init_i18n2();
       expanded = /* @__PURE__ */ new Set();
     }
   });
@@ -2102,7 +2117,7 @@ html[data-fill] body.trek-ui {
       init_detail();
       init_palette();
       init_format();
-      init_i18n();
+      init_i18n2();
     }
   });
 
@@ -2170,7 +2185,7 @@ html[data-fill] body.trek-ui {
       "use strict";
       init_dom();
       init_drift();
-      init_i18n();
+      init_i18n2();
     }
   });
 
@@ -2285,7 +2300,7 @@ html[data-fill] body.trek-ui {
       init_detail();
       init_strip();
       init_limits();
-      init_i18n();
+      init_i18n2();
       regions = null;
       actions = null;
     }
@@ -2296,7 +2311,7 @@ html[data-fill] body.trek-ui {
     "client-src/main.ts"() {
       init_bridge();
       init_store();
-      init_i18n();
+      init_i18n2();
       init_shell();
       init_detail();
       init_drift();

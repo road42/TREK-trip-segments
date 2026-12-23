@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 /*
- * The translations and the helpers around them (client-src/i18n).
+ * The translations and the helpers around them (src/shared/i18n and client-src/i18n.ts).
  *
  * Adding a language needs no change here: "every language" runs for each entry of
  * LANGUAGES. The other tests use English and German as examples, so rewording one of
  * the few texts they quote means updating it here too.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { en } from '../../client-src/i18n/en';
-import { LANGUAGES, bookingTypeLabel, language, monthLabel, segmentRangeLabel, shortDate, t, weekdays } from '../../client-src/i18n';
+import { bookingTypeLabel, language, monthLabel, segmentRangeLabel, shortDate, t, weekdays } from '../../client-src/i18n';
 import { renderOverview } from '../../client-src/views/overview';
 import type { OverviewActions } from '../../client-src/views/overview';
+import { LANGUAGES } from '../../src/shared/i18n';
+import { en } from '../../src/shared/i18n/en';
 import { MAX_TRIP_DAYS } from '../../src/shared/limits';
 import type { OverviewPayload } from '../../src/shared/types';
 

@@ -79,8 +79,8 @@ under its internal name, such as `cable_car`. In the TREK repository, the list i
 ## When the plugin changes
 
 Views never contain text of their own. They call `t('key')`, or `t('key', { name })` when the text has
-placeholders. The helpers in `index.ts` are for values that need more than a lookup, such as dates and
-day ranges, and are built on `t()` and the browser's `Intl`.
+placeholders. `t()` is in `client-src/i18n.ts`, together with helpers for values that need more than a
+lookup, such as dates and day ranges.
 
 | Change | What to do |
 | --- | --- |
@@ -89,7 +89,7 @@ day ranges, and are built on `t()` and the browser's `Intl`.
 | Text renamed or removed | Do the same in every language file. The typecheck names the places. |
 | New validation code or leg colour | Add `issue.<code>` or `color.<label>` to `en.ts`. The typecheck asks for it. |
 | New booking type in TREK | See above. Nothing reports it. |
-| New date format | Add a small helper next to `shortDate` in `index.ts`. No texts needed. |
+| New date format | Add a small helper next to `shortDate` in `client-src/i18n.ts`. No texts needed. |
 
 ## Not translated yet
 

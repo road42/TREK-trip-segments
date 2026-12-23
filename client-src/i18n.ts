@@ -6,57 +6,30 @@
  *   error code into words, so that every view words it the same way.
  * - The date helpers get month and weekday names from the browser's `Intl`.
  *
- * A new language only needs its file and an entry in LANGUAGES. Nothing else here
- * has to change for it (see README.md).
+ * The languages themselves are in src/shared/i18n. Nothing here has to change for a
+ * new one.
  */
-import { dateParts } from '../../src/shared/format';
-import { MAX_SEGMENTS_PER_TRIP, NAME_MAX } from '../../src/shared/limits';
-import type { IssueCode } from '../../src/shared/validate';
-import { de } from './de';
-import { en } from './en';
-import type { MessageKey, Messages } from './en';
-
-/**
- * Every language, under the tag TREK sends for it. That is not always TREK's own
- * short code: Brazilian Portuguese is `pt-BR`, not `br` (see README.md).
- */
-export const LANGUAGES: Record<string, Messages> = { en, de };
+import { dateParts } from '../src/shared/format';
+import { formatDate, matchLanguage, translate } from '../src/shared/i18n';
+import { en } from '../src/shared/i18n/en';
+import type { MessageKey } from '../src/shared/i18n/en';
+import { MAX_SEGMENTS_PER_TRIP, NAME_MAX } from '../src/shared/limits';
+import type { IssueCode } from '../src/shared/validate';
 
 /**
  * The user's language, or English when we have no translation for it.
  *
  * The design kit puts TREK's locale on <html lang> before it calls any context
  * handler. Read at render time rather than cached, so a language switched
- * mid-session takes effect on the next paint. An exact match wins, so `zh-TW` can
- * have texts of its own; otherwise `de-AT` reads the German ones.
+ * mid-session takes effect on the next paint.
  */
 export function language(): string {
-  const tag = document.documentElement.lang;
-  return [tag, tag.split('-')[0] ?? ''].find((code) => Object.hasOwn(LANGUAGES, code)) ?? 'en';
+  return matchLanguage(document.documentElement.lang);
 }
 
-/**
- * The text one language has for a key, or undefined when it has none. With a count,
- * the plural form the language uses for that number comes first (`legs.one`), then
- * the plain key (`legs`).
- *
- * What the plural forms mean and which ones a language has:
- * https://cldr.unicode.org/index/cldr-spec/plural-rules
- */
-function lookup(lang: string, key: MessageKey, count: unknown): string | undefined {
-  const messages = LANGUAGES[lang];
-  const form = typeof count === 'number' ? new Intl.PluralRules(lang).select(count) : 'other';
-  return (form === 'other' ? undefined : messages?.[`${key}.${form}`]) ?? messages?.[key];
-}
-
-/**
- * A text in the current language, or in English where that language lacks it, with
- * its placeholders filled in. A `count` also picks the plural form.
- */
-export function t(key: MessageKey, params: Record<string, string | number> = {}): string {
-  const text = lookup(language(), key, params.count) ?? lookup('en', key, params.count) ?? key;
-  // One pass, so a leg that is itself named "{to}" is left alone.
-  return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => String(params[name] ?? placeholder));
+/** A text in the user's language, with its placeholders filled in (see `translate`). */
+export function t(key: MessageKey, params?: Record<string, string | number>): string {
+  return translate(language(), key, params);
 }
 
 /**
@@ -97,37 +70,15 @@ export function dayRangeLabel(from: number, to: number): string {
   return from === to ? t('day', { day: from }) : t('dayRange', { from, to });
 }
 
-/*
- * Dates. Month and weekday names, their order and their punctuation come from the
- * browser, so there is nothing to translate: German gets "12. Apr." by itself.
- */
-
-/** Creating a formatter is slow and the calendar needs many dates, so each is kept. */
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-/**
- * The one place that formats dates; the helpers below only choose which parts to show.
- * Always UTC in and UTC out, so no time zone can move a date to its neighbour.
- */
-function formatDate(y: number, m: number, d: number, opts: Intl.DateTimeFormatOptions): string {
-  const key = `${language()}:${JSON.stringify(opts)}`;
-  let formatter = formatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(language(), { ...opts, timeZone: 'UTC' });
-    formatters.set(key, formatter);
-  }
-  return formatter.format(Date.UTC(y, m - 1, d));
-}
-
 /** `Apr 12`, for days, bookings and legs. Null when the date is absent or malformed. */
 export function shortDate(iso: string | null | undefined): string | null {
   const parts = dateParts(iso);
-  return parts ? formatDate(parts.y, parts.m, parts.d, { month: 'short', day: 'numeric' }) : null;
+  return parts ? formatDate(language(), parts.y, parts.m, parts.d, { month: 'short', day: 'numeric' }) : null;
 }
 
 /** `April 2026`, the heading of a month in the calendar. `month1` is 1 for January. */
 export function monthLabel(year: number, month1: number): string {
-  return formatDate(year, month1, 1, { month: 'long', year: 'numeric' });
+  return formatDate(language(), year, month1, 1, { month: 'long', year: 'numeric' });
 }
 
 /**
@@ -135,7 +86,7 @@ export function monthLabel(year: number, month1: number): string {
  * in every language. The names are read off a real week: 1 January 2024 was a Monday.
  */
 export function weekdays(): string[] {
-  return Array.from({ length: 7 }, (_, i) => formatDate(2024, 1, 1 + i, { weekday: 'short' }));
+  return Array.from({ length: 7 }, (_, i) => formatDate(language(), 2024, 1, 1 + i, { weekday: 'short' }));
 }
 
 const EN_DASH = '–';
