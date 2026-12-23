@@ -7,7 +7,8 @@ import {
   MAP_POLYLINE_WIDTH,
 } from '../../shared/limits';
 import { dedupeAccommodations, stayNightSpan } from '../../shared/filter';
-import { safeLabel } from '../../shared/format';
+import { translate } from '../../shared/i18n';
+import { legName } from '../i18n';
 import { allocateBudget, cleanPath, decimate, isFiniteLatLng } from '../geometry';
 import type { Point } from '../geometry';
 import { listSegments } from '../repo';
@@ -92,6 +93,7 @@ export function buildFeatures(
   views: readonly SegmentView[],
   days: readonly HostDay[],
   nights: NightStops = new Map(),
+  lang = 'en',
 ): MapLayerFeature[] {
   const handover = handovers(views);
   const live: Array<{ view: SegmentView; path: ReturnType<typeof cleanPath> }> = [];
@@ -110,7 +112,7 @@ export function buildFeatures(
   const features: MapLayerFeature[] = [];
 
   live.forEach(({ view, path }, i) => {
-    const label = safeLabel(view.name, view.index).slice(0, 80);
+    const label = legName(lang, view.name, view.index).slice(0, 80);
     const points = decimate(path, allowance[i] ?? 0);
 
     if (points.length >= 2) {
@@ -176,7 +178,7 @@ export async function getLayers(tripId: number, ctx: PluginContext): Promise<Map
     const features = buildFeatures(resolveAll(rows, idx), days, buildNightStops(accommodations, idx));
     if (features.length === 0) return [];
 
-    return [{ id: 'segments', name: 'Trip segments', features }];
+    return [{ id: 'segments', name: translate('en', 'tripSegments'), features }];
   } catch (err) {
     ctx.log.warn('mapLayerProvider failed', {
       tripId,

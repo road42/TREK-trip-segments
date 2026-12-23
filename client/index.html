@@ -840,6 +840,25 @@ html[data-fill] body.trek-ui {
         "legDeleted": "Etappe gel\xF6scht.",
         "legUpdated": "Etappe aktualisiert.",
         "legAdded": "Etappe hinzugef\xFCgt.",
+        // Built on the server: day plan banners, trip map and PDF export. {days} and {legs}
+        // are "3 days" and "2 legs".
+        "legNumber": "Etappe {number}",
+        "bannerStart": "{name} beginnt - Etappe {number} von {total}, {days}",
+        "bannerStartTravel": "{name} beginnt - Etappe {number} von {total}, {days}, Reisetag ab {from}",
+        "bannerEnd": "{name} endet",
+        "tripSegments": "Reiseetappen",
+        "pdfCoverage.one": "Diese Reise ist in {legs} aufgeteilt. Abgedeckt sind {covered} von {count} Tag.",
+        "pdfCoverage": "Diese Reise ist in {legs} aufgeteilt. Abgedeckt sind {covered} von {count} Tagen.",
+        "pdfGaps": "Tage ohne Etappe: {ranges}.",
+        "pdfShortened.one": "{count} Etappe passt nicht mehr zur aktuellen Reisel\xE4nge und ist gek\xFCrzt oder ohne Tage aufgef\xFChrt.",
+        "pdfShortened": "{count} Etappen passen nicht mehr zur aktuellen Reisel\xE4nge und sind gek\xFCrzt oder ohne Tage aufgef\xFChrt.",
+        "pdfNotInTrip": "nicht in dieser Reise",
+        "column.leg": "Etappe",
+        "column.days": "Tage",
+        "column.dates": "Datum",
+        "column.places": "Orte",
+        "column.stays": "Unterk\xFCnfte",
+        "column.bookings": "Buchungen",
         // Request failures
         "errorInvalid": "Diese Etappe ist ung\xFCltig. Pr\xFCfe Tage und Namen.",
         "errorSession": "Deine Sitzung ist abgelaufen. Lade TREK neu und versuche es noch einmal.",
@@ -983,6 +1002,25 @@ html[data-fill] body.trek-ui {
         "legDeleted": "Leg deleted.",
         "legUpdated": "Leg updated.",
         "legAdded": "Leg added.",
+        // Built on the server: day plan banners, trip map and PDF export. {days} and {legs}
+        // are "3 days" and "2 legs".
+        "legNumber": "Leg {number}",
+        "bannerStart": "{name} begins - leg {number} of {total}, {days}",
+        "bannerStartTravel": "{name} begins - leg {number} of {total}, {days}, travel day from {from}",
+        "bannerEnd": "{name} ends",
+        "tripSegments": "Trip segments",
+        "pdfCoverage.one": "This trip is split into {legs}, covering {covered} of {count} day.",
+        "pdfCoverage": "This trip is split into {legs}, covering {covered} of {count} days.",
+        "pdfGaps": "Days not in any leg: {ranges}.",
+        "pdfShortened.one": "{count} leg no longer fits the trip's current length and is shown shortened or omitted.",
+        "pdfShortened": "{count} legs no longer fit the trip's current length and are shown shortened or omitted.",
+        "pdfNotInTrip": "not in this trip",
+        "column.leg": "Leg",
+        "column.days": "Days",
+        "column.dates": "Dates",
+        "column.places": "Places",
+        "column.stays": "Stays",
+        "column.bookings": "Bookings",
         // Request failures
         "errorInvalid": "That leg is not valid. Check the days and name.",
         "errorSession": "Your session expired. Reload TREK and try again.",
@@ -1015,14 +1053,24 @@ html[data-fill] body.trek-ui {
     }
     return formatter.format(Date.UTC(y, m - 1, d));
   }
-  var LANGUAGES, formatters;
+  function shortDate(lang, iso) {
+    const parts = dateParts(iso);
+    return parts ? formatDate(lang, parts.y, parts.m, parts.d, { month: "short", day: "numeric" }) : null;
+  }
+  function dateRangeLabel(lang, from, to) {
+    const dates = [.../* @__PURE__ */ new Set([shortDate(lang, from), shortDate(lang, to)])].filter(Boolean);
+    return dates.length > 0 ? dates.join(` ${EN_DASH2} `) : null;
+  }
+  var LANGUAGES, formatters, EN_DASH2;
   var init_i18n = __esm({
     "src/shared/i18n/index.ts"() {
       "use strict";
+      init_format();
       init_de();
       init_en();
       LANGUAGES = { en, de };
       formatters = /* @__PURE__ */ new Map();
+      EN_DASH2 = "\u2013";
     }
   });
 
@@ -1057,9 +1105,8 @@ html[data-fill] body.trek-ui {
   function dayRangeLabel(from, to) {
     return from === to ? t("day", { day: from }) : t("dayRange", { from, to });
   }
-  function shortDate(iso) {
-    const parts = dateParts(iso);
-    return parts ? formatDate(language(), parts.y, parts.m, parts.d, { month: "short", day: "numeric" }) : null;
+  function shortDate2(iso) {
+    return shortDate(language(), iso);
   }
   function monthLabel(year, month1) {
     return formatDate(language(), year, month1, 1, { month: "long", year: "numeric" });
@@ -1068,18 +1115,16 @@ html[data-fill] body.trek-ui {
     return Array.from({ length: 7 }, (_, i) => formatDate(language(), 2024, 1, 1 + i, { weekday: "short" }));
   }
   function segmentRangeLabel(from, to, fromDate, toDate) {
-    const dates = [.../* @__PURE__ */ new Set([shortDate(fromDate), shortDate(toDate)])].filter(Boolean).join(` ${EN_DASH2} `);
+    const dates = dateRangeLabel(language(), fromDate, toDate);
     return dates ? `${dayRangeLabel(from, to)} ${MIDDLE_DOT} ${dates}` : dayRangeLabel(from, to);
   }
-  var EN_DASH2, MIDDLE_DOT;
+  var MIDDLE_DOT;
   var init_i18n2 = __esm({
     "client-src/i18n.ts"() {
       "use strict";
-      init_format();
       init_i18n();
       init_en();
       init_limits();
-      EN_DASH2 = "\u2013";
       MIDDLE_DOT = "\xB7";
     }
   });
@@ -1536,7 +1581,7 @@ html[data-fill] body.trek-ui {
     const title = [
       segment ? next ? t("travelDayTitle", { from: segment.name, to: next.name }) : segment.name : t("notInAnyLeg"),
       t("day", { day: cell.pos }),
-      shortDate(cell.day?.date ?? null),
+      shortDate2(cell.day?.date ?? null),
       cell.day?.title,
       cell.day?.assignmentCount ? t("places", { count: cell.day.assignmentCount }) : null
     ].filter(Boolean).join(" \xB7 ");
@@ -1704,7 +1749,7 @@ html[data-fill] body.trek-ui {
   // client-src/views/editor.ts
   function dayLabel(day) {
     const parts = [t("day", { day: day.pos })];
-    const date = shortDate(day.date);
+    const date = shortDate2(day.date);
     if (date) parts.push(date);
     if (day.title) parts.push(day.title);
     return parts.join(" - ");
@@ -1869,7 +1914,7 @@ html[data-fill] body.trek-ui {
     }, [
       el("span", { class: "seg-day-caret", text: isOpen ? "\u2212" : "+" }),
       el("span", { class: "seg-day-label", text: t("day", { day: day.pos }) }),
-      el("span", { class: "trek-faint", text: [shortDate(day.date), day.title].filter(Boolean).join(" \xB7 ") }),
+      el("span", { class: "trek-faint", text: [shortDate2(day.date), day.title].filter(Boolean).join(" \xB7 ") }),
       // Explains why this day also shows up in the neighbouring leg (#10).
       day.travel ? chip(clip(t("travelDayChip", { from: day.travel.from, to: day.travel.to }), 60)) : null,
       el("span", { class: "trek-faint seg-day-count", text: summary.join(", ") || t("nothingPlanned") })
@@ -1915,7 +1960,7 @@ html[data-fill] body.trek-ui {
     return node;
   }
   function bookingRow(booking) {
-    const when = booking.time ? shortDate(booking.time.slice(0, 10)) : null;
+    const when = booking.time ? shortDate2(booking.time.slice(0, 10)) : null;
     const days = dayRangeLabel(booking.fromPos, booking.toPos);
     return el("div", { class: "trek-row seg-row" }, [
       el("div", { class: "seg-row-main" }, [

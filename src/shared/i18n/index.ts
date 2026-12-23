@@ -1,12 +1,12 @@
 /*
- * The languages and how a text is found in them.
+ * The languages and how a text is found in them, for the tab and the server alike.
  *
- * Nothing here depends on the browser: every function is told which language to use,
- * so the server could use the same texts. The tab reads the language from the page
- * (client-src/i18n.ts).
+ * Everything here is told which language to use. The tab reads it from the page
+ * (client-src/i18n.ts), the server uses English for now.
  *
  * A new language only needs its file and an entry in LANGUAGES (see README.md).
  */
+import { dateParts } from '../format';
 import { de } from './de';
 import { en } from './en';
 import type { MessageKey, Messages } from './en';
@@ -70,4 +70,18 @@ export function formatDate(lang: string, y: number, m: number, d: number, opts: 
     formatters.set(key, formatter);
   }
   return formatter.format(Date.UTC(y, m - 1, d));
+}
+
+/** `Apr 12`, for days, bookings and legs. Null when the date is absent or malformed. */
+export function shortDate(lang: string, iso: string | null | undefined): string | null {
+  const parts = dateParts(iso);
+  return parts ? formatDate(lang, parts.y, parts.m, parts.d, { month: 'short', day: 'numeric' }) : null;
+}
+
+const EN_DASH = '–';
+
+/** `Apr 12 – Apr 16`, `Apr 12`, or null when the trip has no dates yet. */
+export function dateRangeLabel(lang: string, from: string | null, to: string | null): string | null {
+  const dates = [...new Set([shortDate(lang, from), shortDate(lang, to)])].filter(Boolean);
+  return dates.length > 0 ? dates.join(` ${EN_DASH} `) : null;
 }

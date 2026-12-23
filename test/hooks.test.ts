@@ -372,6 +372,30 @@ describe('pdfSectionProvider', () => {
     expect(sections[0]?.paragraphs?.[1]).toContain('4–5, 9–12');
   });
 
+  /** The whole section in German, with dates and a leg that lies outside the trip. */
+  it('is written in the language it is given', () => {
+    const dated = buildDayIndex(days.map((day, i) => ({ ...day, date: `2026-04-${10 + i}` })));
+    const views = resolveAll([row(1, 1, 3, 'Tokio'), row(2, 20, 22, 'Kyoto')], dated);
+
+    expect(buildSections(views, 12, new Map(), 'de')).toEqual([
+      {
+        title: 'Reiseetappen',
+        paragraphs: [
+          'Diese Reise ist in 2 Etappen aufgeteilt. Abgedeckt sind 3 von 12 Tagen.',
+          'Tage ohne Etappe: 4–12.',
+          '1 Etappe passt nicht mehr zur aktuellen Reiselänge und ist gekürzt oder ohne Tage aufgeführt.',
+        ],
+        table: {
+          headers: ['Etappe', 'Tage', 'Datum', 'Orte', 'Unterkünfte', 'Buchungen'],
+          rows: [
+            ['Tokio', '1–3', '10. Apr. – 12. Apr.', '0', '0', '0'],
+            ['Kyoto', 'nicht in dieser Reise', '-', '0', '0', '0'],
+          ],
+        },
+      },
+    ]);
+  });
+
   it('mentions legs that no longer fit the trip', () => {
     const views = resolveAll([row(1, 10, 40)], idx);
     expect(buildSections(views, 12, new Map())[0]?.paragraphs?.join(' ')).toContain('no longer fit');

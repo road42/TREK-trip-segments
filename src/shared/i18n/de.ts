@@ -138,6 +138,26 @@ export const de: Messages = {
   'legUpdated': 'Etappe aktualisiert.',
   'legAdded': 'Etappe hinzugefügt.',
 
+  // Built on the server: day plan banners, trip map and PDF export. {days} and {legs}
+  // are "3 days" and "2 legs".
+  'legNumber': 'Etappe {number}',
+  'bannerStart': '{name} beginnt - Etappe {number} von {total}, {days}',
+  'bannerStartTravel': '{name} beginnt - Etappe {number} von {total}, {days}, Reisetag ab {from}',
+  'bannerEnd': '{name} endet',
+  'tripSegments': 'Reiseetappen',
+  'pdfCoverage.one': 'Diese Reise ist in {legs} aufgeteilt. Abgedeckt sind {covered} von {count} Tag.',
+  'pdfCoverage': 'Diese Reise ist in {legs} aufgeteilt. Abgedeckt sind {covered} von {count} Tagen.',
+  'pdfGaps': 'Tage ohne Etappe: {ranges}.',
+  'pdfShortened.one': '{count} Etappe passt nicht mehr zur aktuellen Reiselänge und ist gekürzt oder ohne Tage aufgeführt.',
+  'pdfShortened': '{count} Etappen passen nicht mehr zur aktuellen Reiselänge und sind gekürzt oder ohne Tage aufgeführt.',
+  'pdfNotInTrip': 'nicht in dieser Reise',
+  'column.leg': 'Etappe',
+  'column.days': 'Tage',
+  'column.dates': 'Datum',
+  'column.places': 'Orte',
+  'column.stays': 'Unterkünfte',
+  'column.bookings': 'Buchungen',
+
   // Request failures
   'errorInvalid': 'Diese Etappe ist ungültig. Prüfe Tage und Namen.',
   'errorSession': 'Deine Sitzung ist abgelaufen. Lade TREK neu und versuche es noch einmal.',

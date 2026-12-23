@@ -139,6 +139,26 @@ export const en = {
   'legUpdated': 'Leg updated.',
   'legAdded': 'Leg added.',
 
+  // Built on the server: day plan banners, trip map and PDF export. {days} and {legs}
+  // are "3 days" and "2 legs".
+  'legNumber': 'Leg {number}',
+  'bannerStart': '{name} begins - leg {number} of {total}, {days}',
+  'bannerStartTravel': '{name} begins - leg {number} of {total}, {days}, travel day from {from}',
+  'bannerEnd': '{name} ends',
+  'tripSegments': 'Trip segments',
+  'pdfCoverage.one': 'This trip is split into {legs}, covering {covered} of {count} day.',
+  'pdfCoverage': 'This trip is split into {legs}, covering {covered} of {count} days.',
+  'pdfGaps': 'Days not in any leg: {ranges}.',
+  'pdfShortened.one': "{count} leg no longer fits the trip's current length and is shown shortened or omitted.",
+  'pdfShortened': "{count} legs no longer fit the trip's current length and are shown shortened or omitted.",
+  'pdfNotInTrip': 'not in this trip',
+  'column.leg': 'Leg',
+  'column.days': 'Days',
+  'column.dates': 'Dates',
+  'column.places': 'Places',
+  'column.stays': 'Stays',
+  'column.bookings': 'Bookings',
+
   // Request failures
   'errorInvalid': 'That leg is not valid. Check the days and name.',
   'errorSession': 'Your session expired. Reload TREK and try again.',

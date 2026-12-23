@@ -1,6 +1,8 @@
 import { buildDayIndex, handovers, resolveAll } from '../../shared/drift';
 import { DAY_SCHEDULE_MAX_ITEMS } from '../../shared/limits';
-import { clip, plural, safeLabel } from '../../shared/format';
+import { clip } from '../../shared/format';
+import { translate } from '../../shared/i18n';
+import { legName } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { DayScheduleContribution, PluginContext } from '../../shared/host-types';
@@ -39,7 +41,7 @@ function liveSegments(views: readonly SegmentView[]): LiveSegment[] {
  * sit only at the start or the end of a day, and "Tokyo ends" below "Kyoto
  * begins" would read backwards.
  */
-export function buildItems(views: readonly SegmentView[], idx: DayIndex): DayScheduleContribution[] {
+export function buildItems(views: readonly SegmentView[], idx: DayIndex, lang = 'en'): DayScheduleContribution[] {
   const live = liveSegments(views);
   const total = live.length;
   const items: DayScheduleContribution[] = [];
@@ -51,14 +53,22 @@ export function buildItems(views: readonly SegmentView[], idx: DayIndex): DaySch
     if (dayId === undefined) return;
 
     const from = handover.get(view.id)?.from;
-    const label = `${safeLabel(view.name, view.index)} begins - leg ${i + 1} of ${total}, ${plural(view.effLength, 'day', 'days')}`;
+    const texts = {
+      name: legName(lang, view.name, view.index),
+      number: i + 1,
+      total,
+      days: translate(lang, 'days', { count: view.effLength }),
+    };
+    const label = from
+      ? translate(lang, 'bannerStartTravel', { ...texts, from: legName(lang, from.name, from.index) })
+      : translate(lang, 'bannerStart', texts);
 
     items.push({
       id: `seg-${view.id}-start`,
       dayId,
       position: 'start',
       tone: view.tone,
-      label: from ? clip(`${label}, travel day from ${safeLabel(from.name, from.index)}`, 120) : label,
+      label: clip(label, 120),
     });
   });
 
@@ -75,7 +85,7 @@ export function buildItems(views: readonly SegmentView[], idx: DayIndex): DaySch
       dayId,
       position: 'end',
       tone: view.tone,
-      label: `${safeLabel(view.name, view.index)} ends`,
+      label: clip(translate(lang, 'bannerEnd', { name: legName(lang, view.name, view.index) }), 120),
     });
   });
 

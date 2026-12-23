@@ -1,6 +1,7 @@
 import { buildDayIndex, handovers, resolveAll } from '../../shared/drift';
 import { DAY_TINT_MAX } from '../../shared/limits';
-import { clip, safeLabel } from '../../shared/format';
+import { clip } from '../../shared/format';
+import { legName } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { DayTintContribution, PluginContext } from '../../shared/host-types';
@@ -20,6 +21,7 @@ export function buildTints(
   views: readonly SegmentView[],
   idx: DayIndex,
   mode: TintMode = DEFAULT_TINT_MODE,
+  lang = 'en',
 ): DayTintContribution[] {
   if (mode === 'off') return [];
   const out: DayTintContribution[] = [];
@@ -32,7 +34,7 @@ export function buildTints(
     // An out_of_range leg owns no days, so it tints nothing.
     if (view.effStart === null || view.effEnd === null) continue;
 
-    const label = safeLabel(view.name, view.index).slice(0, 60);
+    const label = legName(lang, view.name, view.index).slice(0, 60);
     const next = handover.get(view.id)?.to ?? null;
 
     for (let pos = view.effStart; pos <= view.effEnd; pos++) {
@@ -42,7 +44,7 @@ export function buildTints(
       painted.add(dayId);
 
       if (next && pos === view.effEnd) {
-        out.push(travelTint(dayId, view, next, mode));
+        out.push(travelTint(dayId, view, next, mode, lang));
         continue;
       }
 
@@ -82,8 +84,14 @@ export function buildTints(
  * (and the activity list, in full-day mode) the leg being reached. The badge is
  * all a phone shows, and it should name where the traveller sleeps that night.
  */
-function travelTint(dayId: number, from: SegmentView, to: SegmentView, mode: TintMode): DayTintContribution {
-  const label = clip(`${safeLabel(from.name, from.index)} → ${safeLabel(to.name, to.index)}`, 60);
+function travelTint(
+  dayId: number,
+  from: SegmentView,
+  to: SegmentView,
+  mode: TintMode,
+  lang: string,
+): DayTintContribution {
+  const label = clip(`${legName(lang, from.name, from.index)} → ${legName(lang, to.name, to.index)}`, 60);
   if (mode === 'badge-only') return { dayId, badgeColor: to.color, label };
   if (mode === 'full-day') return { dayId, headerColor: from.color, badgeColor: to.color, activityColor: to.color, label };
   return { dayId, headerColor: from.color, badgeColor: to.color, label };

@@ -6,11 +6,9 @@
  *   error code into words, so that every view words it the same way.
  * - The date helpers get month and weekday names from the browser's `Intl`.
  *
- * The languages themselves are in src/shared/i18n. Nothing here has to change for a
- * new one.
+ * The languages themselves are in src/shared/i18n, because the server uses them too.
  */
-import { dateParts } from '../src/shared/format';
-import { formatDate, matchLanguage, translate } from '../src/shared/i18n';
+import * as i18n from '../src/shared/i18n';
 import { en } from '../src/shared/i18n/en';
 import type { MessageKey } from '../src/shared/i18n/en';
 import { MAX_SEGMENTS_PER_TRIP, NAME_MAX } from '../src/shared/limits';
@@ -24,12 +22,12 @@ import type { IssueCode } from '../src/shared/validate';
  * mid-session takes effect on the next paint.
  */
 export function language(): string {
-  return matchLanguage(document.documentElement.lang);
+  return i18n.matchLanguage(document.documentElement.lang);
 }
 
 /** A text in the user's language, with its placeholders filled in (see `translate`). */
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  return translate(language(), key, params);
+  return i18n.translate(language(), key, params);
 }
 
 /**
@@ -60,25 +58,19 @@ export function bookingTypeLabel(type: string): string {
   return Object.hasOwn(en, key) ? t(key as MessageKey) : type;
 }
 
-/**
- * `Day 3` or `Day 3–7`, from the texts `day` and `dayRange`.
- *
- * This and `shortDate` below have English-only namesakes in src/shared/format.ts.
- * Those are for the texts built on the server; views use the ones here.
- */
+/** `Day 3` or `Day 3–7`, from the texts `day` and `dayRange`. */
 export function dayRangeLabel(from: number, to: number): string {
   return from === to ? t('day', { day: from }) : t('dayRange', { from, to });
 }
 
 /** `Apr 12`, for days, bookings and legs. Null when the date is absent or malformed. */
 export function shortDate(iso: string | null | undefined): string | null {
-  const parts = dateParts(iso);
-  return parts ? formatDate(language(), parts.y, parts.m, parts.d, { month: 'short', day: 'numeric' }) : null;
+  return i18n.shortDate(language(), iso);
 }
 
 /** `April 2026`, the heading of a month in the calendar. `month1` is 1 for January. */
 export function monthLabel(year: number, month1: number): string {
-  return formatDate(language(), year, month1, 1, { month: 'long', year: 'numeric' });
+  return i18n.formatDate(language(), year, month1, 1, { month: 'long', year: 'numeric' });
 }
 
 /**
@@ -86,10 +78,9 @@ export function monthLabel(year: number, month1: number): string {
  * in every language. The names are read off a real week: 1 January 2024 was a Monday.
  */
 export function weekdays(): string[] {
-  return Array.from({ length: 7 }, (_, i) => formatDate(language(), 2024, 1, 1 + i, { weekday: 'short' }));
+  return Array.from({ length: 7 }, (_, i) => i18n.formatDate(language(), 2024, 1, 1 + i, { weekday: 'short' }));
 }
 
-const EN_DASH = '–';
 const MIDDLE_DOT = '·';
 
 /**
@@ -97,6 +88,6 @@ const MIDDLE_DOT = '·';
  * once, and a trip without dates shows only the days.
  */
 export function segmentRangeLabel(from: number, to: number, fromDate: string | null, toDate: string | null): string {
-  const dates = [...new Set([shortDate(fromDate), shortDate(toDate)])].filter(Boolean).join(` ${EN_DASH} `);
+  const dates = i18n.dateRangeLabel(language(), fromDate, toDate);
   return dates ? `${dayRangeLabel(from, to)} ${MIDDLE_DOT} ${dates}` : dayRangeLabel(from, to);
 }

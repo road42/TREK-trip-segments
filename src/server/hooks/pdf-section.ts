@@ -1,7 +1,9 @@
 import { buildDayIndex, coveredDayCount, handovers, resolveAll, uncoveredRanges } from '../../shared/drift';
 import { countsForSegment } from '../../shared/filter';
 import { PDF_MAX_ROWS } from '../../shared/limits';
-import { dateRangeLabel, dayRangeLabel, plural, rangesToText, safeLabel } from '../../shared/format';
+import { rangesToText } from '../../shared/format';
+import { dateRangeLabel, translate } from '../../shared/i18n';
+import { legName } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { PdfSection, PluginContext } from '../../shared/host-types';
@@ -18,6 +20,7 @@ export function buildSections(
   views: readonly SegmentView[],
   dayCount: number,
   counts: ReadonlyMap<number, SegmentCounts>,
+  lang = 'en',
 ): PdfSection[] {
   if (views.length === 0) return [];
 
@@ -26,28 +29,30 @@ export function buildSections(
   const drifted = views.filter((v) => v.status !== 'ok');
 
   const paragraphs: string[] = [
-    `This trip is split into ${plural(views.length, 'leg', 'legs')}, covering ${covered} of ${plural(dayCount, 'day', 'days')}.`,
+    translate(lang, 'pdfCoverage', {
+      legs: translate(lang, 'legs', { count: views.length }),
+      covered,
+      count: dayCount,
+    }),
   ];
   if (gaps.length > 0) {
-    paragraphs.push(`Days not in any leg: ${rangesToText(gaps)}.`);
+    paragraphs.push(translate(lang, 'pdfGaps', { ranges: rangesToText(gaps) }));
   }
   if (drifted.length > 0) {
-    paragraphs.push(
-      `${plural(drifted.length, 'leg', 'legs')} no longer fit the trip's current length and are shown shortened or omitted.`,
-    );
+    paragraphs.push(translate(lang, 'pdfShortened', { count: drifted.length }));
   }
 
   const rows = views.slice(0, PDF_MAX_ROWS).map((view) => {
     const c = counts.get(view.id) ?? { places: 0, stays: 0, bookings: 0 };
     const days =
       view.effStart === null || view.effEnd === null
-        ? 'not in this trip'
-        : dayRangeLabel(view.effStart, view.effEnd).replace('Day ', '');
+        ? translate(lang, 'pdfNotInTrip')
+        : rangesToText([[view.effStart, view.effEnd]]);
 
     return [
-      safeLabel(view.name, view.index),
+      legName(lang, view.name, view.index),
       days,
-      dateRangeLabel(view.startDate, view.endDate) ?? '-',
+      dateRangeLabel(lang, view.startDate, view.endDate) ?? '-',
       String(c.places),
       String(c.stays),
       String(c.bookings),
@@ -56,10 +61,17 @@ export function buildSections(
 
   return [
     {
-      title: 'Trip segments',
+      title: translate(lang, 'tripSegments'),
       paragraphs,
       table: {
-        headers: ['Leg', 'Days', 'Dates', 'Places', 'Stays', 'Bookings'],
+        headers: [
+          translate(lang, 'column.leg'),
+          translate(lang, 'column.days'),
+          translate(lang, 'column.dates'),
+          translate(lang, 'column.places'),
+          translate(lang, 'column.stays'),
+          translate(lang, 'column.bookings'),
+        ],
         rows,
       },
     },

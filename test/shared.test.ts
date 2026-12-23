@@ -16,7 +16,8 @@ import {
   reservationSpan,
   usableBookings,
 } from '../src/shared/filter';
-import { clip, dateRangeLabel, dayRangeLabel, nightsBetween, rangesToText, safeLabel, shortDate } from '../src/shared/format';
+import { clip, nightsBetween, rangesToText, safeLabel } from '../src/shared/format';
+import { dateRangeLabel, shortDate } from '../src/shared/i18n';
 import {
   PALETTE,
   hexForTone,
@@ -387,18 +388,16 @@ describe('formatting', () => {
 
   /** A bare ISO date through `new Date()` renders as the previous day west of UTC. */
   it('formats a date without a timezone shift', () => {
-    expect(shortDate('2026-01-01')).toBe('Jan 1');
-    expect(shortDate('2026-12-31')).toBe('Dec 31');
-    expect(shortDate(null)).toBeNull();
-    expect(shortDate('nonsense')).toBeNull();
+    expect(shortDate('en', '2026-01-01')).toBe('Jan 1');
+    expect(shortDate('en', '2026-12-31')).toBe('Dec 31');
+    expect(shortDate('en', null)).toBeNull();
+    expect(shortDate('en', 'nonsense')).toBeNull();
   });
 
-  it('labels day and date ranges, collapsing single days', () => {
-    expect(dayRangeLabel(3, 7)).toBe('Day 3–7');
-    expect(dayRangeLabel(3, 3)).toBe('Day 3');
-    expect(dateRangeLabel('2026-04-12', '2026-04-16')).toBe('Apr 12 – Apr 16');
-    expect(dateRangeLabel('2026-04-12', '2026-04-12')).toBe('Apr 12');
-    expect(dateRangeLabel(null, null)).toBeNull();
+  it('labels date ranges, collapsing single days', () => {
+    expect(dateRangeLabel('en', '2026-04-12', '2026-04-16')).toBe('Apr 12 – Apr 16');
+    expect(dateRangeLabel('en', '2026-04-12', '2026-04-12')).toBe('Apr 12');
+    expect(dateRangeLabel('en', null, null)).toBeNull();
   });
 
   it('renders uncovered ranges compactly', () => {
@@ -412,15 +411,15 @@ describe('formatting', () => {
    * no error anywhere.
    */
   it('falls back to a positional name when a name is all emoji', () => {
-    expect(safeLabel('Tokyo', 0)).toBe('Tokyo');
-    expect(safeLabel('🇯🇵', 0)).toBe('Leg 1');
-    expect(safeLabel('🌸🌸🌸', 4)).toBe('Leg 5');
-    expect(safeLabel('   ', 2)).toBe('Leg 3');
-    expect(safeLabel('Tokyo 🗼', 0)).toBe('Tokyo');
+    expect(safeLabel('Tokyo', 'Leg 1')).toBe('Tokyo');
+    expect(safeLabel('🇯🇵', 'Leg 1')).toBe('Leg 1');
+    expect(safeLabel('🌸🌸🌸', 'Leg 5')).toBe('Leg 5');
+    expect(safeLabel('   ', 'Leg 3')).toBe('Leg 3');
+    expect(safeLabel('Tokyo 🗼', 'Leg 1')).toBe('Tokyo');
   });
 
   it('keeps labels within the host cap', () => {
-    expect(safeLabel('x'.repeat(200), 0).length).toBeLessThanOrEqual(60);
+    expect(safeLabel('x'.repeat(200), 'Leg 1').length).toBeLessThanOrEqual(60);
   });
 });
 

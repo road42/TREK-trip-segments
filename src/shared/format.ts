@@ -1,7 +1,5 @@
 import type { DayRange } from './types';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /**
  * Weekday index with MONDAY as 0.
  *
@@ -28,34 +26,6 @@ export function dateParts(iso: string | null | undefined): { y: number; m: numbe
 
 const EN_DASH = '–';
 
-/**
- * `2026-04-12` -> `Apr 12`. Parsed by string rather than through `new Date()`:
- * a bare ISO date is interpreted as UTC midnight and then rendered in local
- * time, which shifts the day backwards for anyone west of Greenwich.
- */
-export function shortDate(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m) return null;
-  const month = MONTHS[Number(m[2]) - 1];
-  return month ? `${month} ${Number(m[3])}` : null;
-}
-
-/** `Day 3` or `Day 3–7`. */
-export function dayRangeLabel(from: number, to: number): string {
-  return from === to ? `Day ${from}` : `Day ${from}${EN_DASH}${to}`;
-}
-
-/** `Apr 12 – Apr 16`, `Apr 12`, or null when the trip has no dates yet. */
-export function dateRangeLabel(from: string | null, to: string | null): string | null {
-  const a = shortDate(from);
-  const b = shortDate(to);
-  if (!a && !b) return null;
-  if (!a) return b;
-  if (!b || a === b) return a;
-  return `${a} ${EN_DASH} ${b}`;
-}
-
 /** `12–14, 60, 71–90` — run-length text for a set of day ranges. */
 export function rangesToText(ranges: readonly DayRange[]): string {
   return ranges.map(([lo, hi]) => (lo === hi ? String(lo) : `${lo}${EN_DASH}${hi}`)).join(', ');
@@ -70,19 +40,15 @@ export function nightsBetween(lo: number, hi: number): number {
   return Math.max(0, hi - lo);
 }
 
-export function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /**
  * Every host-rendered string is emoji-stripped, and an item whose label becomes
  * empty is DROPPED entirely (day-schedule.controller.ts:57). A leg named only
  * with a flag emoji would therefore vanish from the day plan with no warning, so
- * hooks route names through here first.
+ * hooks route names through here first. `fallback` is the name such a leg gets.
  */
-export function safeLabel(name: string, index: number): string {
+export function safeLabel(name: string, fallback: string): string {
   const stripped = stripEmojiLike(name).trim().slice(0, 60);
-  return stripped.length > 0 ? stripped : `Leg ${index + 1}`;
+  return stripped.length > 0 ? stripped : fallback;
 }
 
 /**

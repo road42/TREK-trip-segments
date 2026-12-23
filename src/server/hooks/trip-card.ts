@@ -1,5 +1,6 @@
 import { TRIP_CARD_MAX_TRIPS, TRIP_CARD_NAME_PREVIEW } from '../../shared/limits';
-import { plural, safeLabel } from '../../shared/format';
+import { translate } from '../../shared/i18n';
+import { legName } from '../i18n';
 import { listSegmentsForTrips } from '../repo';
 import { ensureSchema } from '../schema';
 import type { PluginContext, TripCardContribution } from '../../shared/host-types';
@@ -13,7 +14,7 @@ import type { TripSegmentSummary } from '../repo';
  * so a driver handing back a numeric string would produce a badge that never
  * appears with no error anywhere.
  */
-export function buildCards(rows: readonly TripSegmentSummary[]): TripCardContribution[] {
+export function buildCards(rows: readonly TripSegmentSummary[], lang = 'en'): TripCardContribution[] {
   const namesByTrip = new Map<number, string[]>();
   for (const row of rows) {
     const names = namesByTrip.get(row.trip_id);
@@ -23,13 +24,13 @@ export function buildCards(rows: readonly TripSegmentSummary[]): TripCardContrib
 
   const cards: TripCardContribution[] = [];
   for (const [tripId, names] of namesByTrip) {
-    const preview = names.slice(0, TRIP_CARD_NAME_PREVIEW).map((n, i) => safeLabel(n, i));
+    const preview = names.slice(0, TRIP_CARD_NAME_PREVIEW).map((n, i) => legName(lang, n, i));
     const extra = names.length - preview.length;
 
     cards.push({
       tripId,
       id: 'segments',
-      label: plural(names.length, 'leg', 'legs'),
+      label: translate(lang, 'legs', { count: names.length }),
       value: (preview.join(', ') + (extra > 0 ? ` +${extra}` : '')).slice(0, 256),
       icon: 'Route',
       tone: 'default',
