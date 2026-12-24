@@ -16,7 +16,9 @@ language is shown in English, so a translation does not have to be complete.
 
 2. Translate the texts on the right. Leave the keys on the left as they are.
 3. Add the language to `LANGUAGES` in `index.ts`: `{ en, de, fr }`.
-4. Run `npm run check` and commit the rebuilt `client/index.html` and `server/index.js` with your
+4. Add it to the options of the `language` setting in `trek-plugin.json`, under its own name:
+   `{ "value": "fr", "label": "Français" }`. A test fails when it is missing.
+5. Run `npm run check` and commit the rebuilt `client/index.html` and `server/index.js` with your
    change.
 
 The tests fail when a placeholder got lost and list the texts that are still missing.
@@ -27,6 +29,14 @@ The tests fail when a placeholder got lost and list the texts that are still mis
 code TREK uses itself: Brazilian Portuguese is `'pt-BR'` (not `br`) and Greek is `el` (not `gr`). The
 full tag is tried first, then its first part, so `de` also serves `de-AT`, while `'zh-TW'` can have
 texts of its own next to `zh`.
+
+## Where the language comes from
+
+- The Segments tab follows TREK's language automatically.
+- Texts built on the server (day plan banners, trip card badge, map and PDF export) use the
+  `language` setting, which is English until the user changes it. TREK does not provide plugins with the
+  user's language (as of 5.3.0). Should it do so one day, only `readLanguage` in
+  `src/server/i18n.ts` has to change.
 
 ## Placeholders
 
@@ -83,7 +93,7 @@ Views and hooks never contain text of their own.
 
 - Views call `t('key')`, or `t('key', { name })` when the text has placeholders. `client-src/i18n.ts` also
   has helpers for values that need more than a lookup, such as day ranges.
-- Hooks in `src/server/hooks` call `translate(lang, 'key')`.
+- Hooks in `src/server/hooks` call `translate(lang, 'key')`, with the language from `readLanguage`.
 
 | Change | What to do |
 | --- | --- |
@@ -94,10 +104,3 @@ Views and hooks never contain text of their own.
 | New booking type in TREK | See above. Nothing reports it. |
 | New date format | Add a small helper next to `monthLabel` in `client-src/i18n.ts`, or next to `shortDate` here when the server needs it too. No texts needed. |
 
-## Not translated yet
-
-The day plan banners, the trip card badge, the map and the PDF export have their texts here, but always
-appear in English: TREK does not tell plugins the user's language there (as of 5.3.0).
-
-The tab's name and the plugin settings, because TREK takes them from `trek-plugin.json` as they are. The
-MCP tools stay English on purpose: assistants read them, not people.

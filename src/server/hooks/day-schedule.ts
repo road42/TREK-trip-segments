@@ -2,7 +2,7 @@ import { buildDayIndex, handovers, resolveAll } from '../../shared/drift';
 import { DAY_SCHEDULE_MAX_ITEMS } from '../../shared/limits';
 import { clip } from '../../shared/format';
 import { translate } from '../../shared/i18n';
-import { legName } from '../i18n';
+import { legName, readLanguage } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { DayScheduleContribution, PluginContext } from '../../shared/host-types';
@@ -101,8 +101,9 @@ export async function getSchedule(tripId: number, ctx: PluginContext): Promise<D
     const rows = await listSegments(ctx, tripId);
     if (rows.length === 0) return [];
 
-    const idx = buildDayIndex(await ctx.trips.getDays(tripId));
-    return buildItems(resolveAll(rows, idx), idx);
+    const [days, lang] = await Promise.all([ctx.trips.getDays(tripId), readLanguage(ctx)]);
+    const idx = buildDayIndex(days);
+    return buildItems(resolveAll(rows, idx), idx, lang);
   } catch (err) {
     // A throw here contributes nothing and is never surfaced, so log it or it
     // is invisible.

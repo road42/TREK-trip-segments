@@ -2,9 +2,10 @@
  * The languages and how a text is found in them, for the tab and the server alike.
  *
  * Everything here is told which language to use. The tab reads it from the page
- * (client-src/i18n.ts), the server uses English for now.
+ * (client-src/i18n.ts), the server from a setting (src/server/i18n.ts).
  *
- * A new language only needs its file and an entry in LANGUAGES (see README.md).
+ * A new language needs its file, an entry in LANGUAGES and an option in
+ * trek-plugin.json (see README.md).
  */
 import { dateParts } from '../format';
 import { de } from './de';

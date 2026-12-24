@@ -3,7 +3,7 @@ import { countsForSegment } from '../../shared/filter';
 import { PDF_MAX_ROWS } from '../../shared/limits';
 import { rangesToText } from '../../shared/format';
 import { dateRangeLabel, translate } from '../../shared/i18n';
-import { legName } from '../i18n';
+import { legName, readLanguage } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { PdfSection, PluginContext } from '../../shared/host-types';
@@ -85,10 +85,11 @@ export async function getSections(tripId: number, ctx: PluginContext): Promise<P
     const rows = await listSegments(ctx, tripId);
     if (rows.length === 0) return [];
 
-    const [days, reservations, accommodations] = await Promise.all([
+    const [days, reservations, accommodations, lang] = await Promise.all([
       ctx.trips.getDays(tripId),
       ctx.trips.getReservations(tripId),
       ctx.trips.getAccommodations(tripId),
+      readLanguage(ctx),
     ]);
 
     const idx = buildDayIndex(days);
@@ -98,7 +99,7 @@ export async function getSections(tripId: number, ctx: PluginContext): Promise<P
       views.map((v) => [v.id, countsForSegment(v, days, reservations, accommodations, idx, handover.get(v.id))]),
     );
 
-    return buildSections(views, idx.count, counts);
+    return buildSections(views, idx.count, counts, lang);
   } catch (err) {
     ctx.log.warn('pdfSectionProvider failed', {
       tripId,

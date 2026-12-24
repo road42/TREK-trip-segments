@@ -68,7 +68,7 @@ numbers, so there is no user data to export or erase.
 
 ## Settings
 
-Two settings, under Settings → Plugins.
+Three settings, under Settings → Plugins.
 
 **Day tint** chooses how much of a day the leg colour covers:
 
@@ -102,6 +102,13 @@ without having to add the hotel to the end of every day by hand. The lines are s
 they show the order of the leg, not a route. Like the day tint, the map reads them when it loads, so
 a change shows the next time you open a trip.
 
+**Language** chooses the language of the day plan banners, the trip card badge, the map and the PDF
+export. English is the default. These do not follow your TREK language, so if you change it there,
+change it here too. The Segments tab (plugin app) uses the TREK language automatically. The setting is per user and applies
+the next time you open a trip.
+
+To add a language, see [src/shared/i18n](src/shared/i18n/README.md).
+
 ## MCP tools
 
 On TREK 4.1.0 and newer the plugin publishes five tools on TREK's own MCP server:
@@ -134,7 +141,7 @@ broadcast permission (`ws:broadcast:trip`) counts as a write.
 Trip Segments requires **TREK 4.1.0 or newer** (TREK 5 included); on an older instance the registry
 keeps serving an earlier release instead. Install from the registry or sideload the packed zip, then activate it in Admin →
 Plugins and approve the permissions listed above. No API keys and no external services are
-contacted; both settings are described below and have working defaults.
+contacted; all settings are described below and have working defaults.
 
 Open any trip and you will find a Segments tab immediately after Plan; it is also addressable
 directly as `?tab=plugin:trip-segments`, so it can be a bookmark or a startup destination. Use Add leg to draw your

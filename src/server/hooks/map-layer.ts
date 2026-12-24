@@ -8,7 +8,7 @@ import {
 } from '../../shared/limits';
 import { dedupeAccommodations, stayNightSpan } from '../../shared/filter';
 import { translate } from '../../shared/i18n';
-import { legName } from '../i18n';
+import { legName, readLanguage } from '../i18n';
 import { allocateBudget, cleanPath, decimate, isFiniteLatLng } from '../geometry';
 import type { Point } from '../geometry';
 import { listSegments } from '../repo';
@@ -170,15 +170,16 @@ export async function getLayers(tripId: number, ctx: PluginContext): Promise<Map
     const mode = await readMapLineMode(ctx);
     if (mode === 'off') return [];
 
-    const [days, accommodations] = await Promise.all([
+    const [days, accommodations, lang] = await Promise.all([
       ctx.trips.getDays(tripId),
       mode === 'with-stays' ? ctx.trips.getAccommodations(tripId) : Promise.resolve([]),
+      readLanguage(ctx),
     ]);
     const idx = buildDayIndex(days);
-    const features = buildFeatures(resolveAll(rows, idx), days, buildNightStops(accommodations, idx));
+    const features = buildFeatures(resolveAll(rows, idx), days, buildNightStops(accommodations, idx), lang);
     if (features.length === 0) return [];
 
-    return [{ id: 'segments', name: translate('en', 'tripSegments'), features }];
+    return [{ id: 'segments', name: translate(lang, 'tripSegments'), features }];
   } catch (err) {
     ctx.log.warn('mapLayerProvider failed', {
       tripId,

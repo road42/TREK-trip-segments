@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createMockHost } from 'trek-plugin-sdk/testing';
 import { HOOK_PERMISSION, KNOWN_PERMISSIONS } from 'trek-plugin-sdk';
 import manifest from '../trek-plugin.json';
+import { LANGUAGES } from '../src/shared/i18n';
 import plugin from '../src/server/index';
-import { SQL_INSERT_IF_FREE, SQL_LIST } from '../src/server/repo';
+import { SQL_INSERT_IF_FREE, SQL_LIST, sqlListForTrips } from '../src/server/repo';
 import { mcpToolDeclarations } from '../src/server/mcp-tools';
 import { makeDays } from './helpers';
 
@@ -59,6 +60,15 @@ describe('manifest and code agree', () => {
     expect(field?.scope).toBe('user');
     expect(field?.input_type).toBe('select');
     expect(field?.options?.map((o) => o.value)).toEqual(['with-stays', 'stops-only', 'off']);
+  });
+
+  /** A language missing here has its texts but can never be chosen for the hooks. */
+  it('offers every language in the language setting', () => {
+    const field = manifest.settings?.find((s) => s.key === 'language');
+
+    expect(field?.scope).toBe('user');
+    expect(field?.input_type).toBe('select');
+    expect(field?.options?.map((o) => o.value).sort()).toEqual(Object.keys(LANGUAGES).sort());
   });
 
   it('declares db:own and db:read:trips, which every route depends on', () => {
@@ -248,6 +258,46 @@ describe('provider hooks the host can actually reach', () => {
 
     it('draws nothing when the user turned the lines off', async () => {
       expect(await layers({ mapLines: 'off' })).toEqual([]);
+    });
+  });
+
+  /**
+   * All five hooks through the settings channel, because each one has to read the
+   * language itself. Without a choice, or with one we have no texts for, they stay
+   * English.
+   */
+  describe('the language setting', () => {
+    const texts = async (userSettings: Record<string, unknown>) => {
+      const located = makeDays(12, { startDate: '2026-04-10' }).map((day, i) => ({
+        ...day,
+        assignments: [{ id: i, day_id: day.id, place_id: i, order_index: 0, place: { id: i, name: `Stop ${i}`, lat: 34 + i * 0.01, lng: 135 } }],
+      }));
+      const unnamed = SEGMENTS.map((segment) => ({ ...segment, name: '🇯🇵' }));
+      const driver = createMockHost({
+        actingUserId: 1,
+        grants: manifest.permissions,
+        userSettings,
+        trips: { 1: { members: [1], data: { id: 1, title: 'Japan' }, days: located, reservations: [], accommodations: [] } },
+        queryResults: { [SQL_LIST]: unnamed, [sqlListForTrips(1)]: unnamed },
+      }).run(asSdkPlugin(plugin));
+
+      const [banner] = await driver.hook<Array<{ label: string }>>('dayScheduleProvider', 'getSchedule', 1);
+      const [tint] = await driver.hook<Array<{ label: string }>>('dayTintProvider', 'getDayTints', 1);
+      const [layer] = await driver.hook<Array<{ name: string }>>('mapLayerProvider', 'getLayers', 1);
+      const [section] = await driver.hook<Array<{ title: string }>>('pdfSectionProvider', 'getSections', 1);
+      const [card] = await driver.hook<Array<{ label: string }>>('tripCardProvider', 'getCards', [1]);
+      return [banner?.label.split(' - ')[0], tint?.label, layer?.name, section?.title, card?.label];
+    };
+    const GERMAN = ['Etappe 1 beginnt', 'Etappe 1', 'Reiseetappen', 'Reiseetappen', '2 Etappen'];
+    const ENGLISH = ['Leg 1 begins', 'Leg 1', 'Trip segments', 'Trip segments', '2 legs'];
+
+    it('translates every hook', async () => {
+      expect(await texts({ language: 'de' })).toEqual(GERMAN);
+    });
+
+    it('stays English until a language is chosen', async () => {
+      expect(await texts({})).toEqual(ENGLISH);
+      expect(await texts({ language: 'xx' })).toEqual(ENGLISH);
     });
   });
 

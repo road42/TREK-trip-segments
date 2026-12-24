@@ -261,6 +261,23 @@
           "label": "No lines"
         }
       ]
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "input_type": "select",
+      "scope": "user",
+      "hint": "The day plan banners, the trip card badge, the map and the PDF export do not follow your TREK language. Choose their language here. The Segments tab follows TREK automatically. Applies next time you open a trip.",
+      "options": [
+        {
+          "value": "en",
+          "label": "English"
+        },
+        {
+          "value": "de",
+          "label": "Deutsch"
+        }
+      ]
     }
   ],
   "permissions": [

@@ -1292,6 +1292,9 @@ var en = {
 
 // src/shared/i18n/index.ts
 var LANGUAGES = { en, de };
+function matchLanguage(tag) {
+  return [tag, tag.split("-")[0] ?? ""].find((code) => Object.hasOwn(LANGUAGES, code)) ?? "en";
+}
 function lookup(lang, key, count) {
   const messages = LANGUAGES[lang];
   const form = typeof count === "number" ? new Intl.PluralRules(lang).select(count) : "other";
@@ -1322,6 +1325,14 @@ function dateRangeLabel(lang, from, to) {
 }
 
 // src/server/i18n.ts
+async function readLanguage(ctx) {
+  try {
+    const value = await ctx.settings?.get("language");
+    return matchLanguage(typeof value === "string" ? value : "");
+  } catch {
+    return "en";
+  }
+}
 function legName(lang, name, index) {
   return safeLabel(name, translate(lang, "legNumber", { number: index + 1 }));
 }
@@ -1380,8 +1391,9 @@ async function getSchedule(tripId, ctx) {
     await ensureSchema(ctx);
     const rows2 = await listSegments(ctx, tripId);
     if (rows2.length === 0) return [];
-    const idx = buildDayIndex(await ctx.trips.getDays(tripId));
-    return buildItems(resolveAll(rows2, idx), idx);
+    const [days, lang] = await Promise.all([ctx.trips.getDays(tripId), readLanguage(ctx)]);
+    const idx = buildDayIndex(days);
+    return buildItems(resolveAll(rows2, idx), idx, lang);
   } catch (err) {
     ctx.log.warn("dayScheduleProvider failed", {
       tripId,
@@ -1447,8 +1459,9 @@ async function getDayTints(tripId, ctx) {
     if (rows2.length === 0) return [];
     const mode = await readTintMode(ctx);
     if (mode === "off") return [];
-    const idx = buildDayIndex(await ctx.trips.getDays(tripId));
-    return buildTints(resolveAll(rows2, idx), idx, mode);
+    const [days, lang] = await Promise.all([ctx.trips.getDays(tripId), readLanguage(ctx)]);
+    const idx = buildDayIndex(days);
+    return buildTints(resolveAll(rows2, idx), idx, mode, lang);
   } catch (err) {
     ctx.log.warn("dayTintProvider failed", {
       tripId,
@@ -1586,14 +1599,15 @@ async function getLayers(tripId, ctx) {
     if (rows2.length === 0) return [];
     const mode = await readMapLineMode(ctx);
     if (mode === "off") return [];
-    const [days, accommodations] = await Promise.all([
+    const [days, accommodations, lang] = await Promise.all([
       ctx.trips.getDays(tripId),
-      mode === "with-stays" ? ctx.trips.getAccommodations(tripId) : Promise.resolve([])
+      mode === "with-stays" ? ctx.trips.getAccommodations(tripId) : Promise.resolve([]),
+      readLanguage(ctx)
     ]);
     const idx = buildDayIndex(days);
-    const features = buildFeatures(resolveAll(rows2, idx), days, buildNightStops(accommodations, idx));
+    const features = buildFeatures(resolveAll(rows2, idx), days, buildNightStops(accommodations, idx), lang);
     if (features.length === 0) return [];
-    return [{ id: "segments", name: translate("en", "tripSegments"), features }];
+    return [{ id: "segments", name: translate(lang, "tripSegments"), features }];
   } catch (err) {
     ctx.log.warn("mapLayerProvider failed", {
       tripId,
@@ -1657,10 +1671,11 @@ async function getSections(tripId, ctx) {
     await ensureSchema(ctx);
     const rows2 = await listSegments(ctx, tripId);
     if (rows2.length === 0) return [];
-    const [days, reservations, accommodations] = await Promise.all([
+    const [days, reservations, accommodations, lang] = await Promise.all([
       ctx.trips.getDays(tripId),
       ctx.trips.getReservations(tripId),
-      ctx.trips.getAccommodations(tripId)
+      ctx.trips.getAccommodations(tripId),
+      readLanguage(ctx)
     ]);
     const idx = buildDayIndex(days);
     const views = resolveAll(rows2, idx);
@@ -1668,7 +1683,7 @@ async function getSections(tripId, ctx) {
     const counts = new Map(
       views.map((v) => [v.id, countsForSegment(v, days, reservations, accommodations, idx, handover.get(v.id))])
     );
-    return buildSections(views, idx.count, counts);
+    return buildSections(views, idx.count, counts, lang);
   } catch (err) {
     ctx.log.warn("pdfSectionProvider failed", {
       tripId,
@@ -1707,7 +1722,8 @@ async function getCards(tripIds, ctx) {
     const ids = tripIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, TRIP_CARD_MAX_TRIPS);
     if (ids.length === 0) return [];
     await ensureSchema(ctx);
-    return buildCards(await listSegmentsForTrips(ctx, ids));
+    const rows2 = await listSegmentsForTrips(ctx, ids);
+    return rows2.length === 0 ? [] : buildCards(rows2, await readLanguage(ctx));
   } catch (err) {
     ctx.log.warn("tripCardProvider failed", {
       count: tripIds?.length ?? 0,

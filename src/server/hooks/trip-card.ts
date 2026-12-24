@@ -1,6 +1,6 @@
 import { TRIP_CARD_MAX_TRIPS, TRIP_CARD_NAME_PREVIEW } from '../../shared/limits';
 import { translate } from '../../shared/i18n';
-import { legName } from '../i18n';
+import { legName, readLanguage } from '../i18n';
 import { listSegmentsForTrips } from '../repo';
 import { ensureSchema } from '../schema';
 import type { PluginContext, TripCardContribution } from '../../shared/host-types';
@@ -51,7 +51,8 @@ export async function getCards(tripIds: number[], ctx: PluginContext): Promise<T
     // Exactly one query and zero ctx.trips.* calls. The host already
     // access-checked every id, and per-trip reads across 60 cards would blow
     // both the 5s hook timeout and an RPC limit that rejects rather than queues.
-    return buildCards(await listSegmentsForTrips(ctx, ids));
+    const rows = await listSegmentsForTrips(ctx, ids);
+    return rows.length === 0 ? [] : buildCards(rows, await readLanguage(ctx));
   } catch (err) {
     ctx.log.warn('tripCardProvider failed', {
       count: tripIds?.length ?? 0,

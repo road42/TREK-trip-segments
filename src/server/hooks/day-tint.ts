@@ -1,7 +1,7 @@
 import { buildDayIndex, handovers, resolveAll } from '../../shared/drift';
 import { DAY_TINT_MAX } from '../../shared/limits';
 import { clip } from '../../shared/format';
-import { legName } from '../i18n';
+import { legName, readLanguage } from '../i18n';
 import { listSegments } from '../repo';
 import { ensureSchema } from '../schema';
 import type { DayTintContribution, PluginContext } from '../../shared/host-types';
@@ -130,8 +130,9 @@ export async function getDayTints(tripId: number, ctx: PluginContext): Promise<D
     const mode = await readTintMode(ctx);
     if (mode === 'off') return [];
 
-    const idx = buildDayIndex(await ctx.trips.getDays(tripId));
-    return buildTints(resolveAll(rows, idx), idx, mode);
+    const [days, lang] = await Promise.all([ctx.trips.getDays(tripId), readLanguage(ctx)]);
+    const idx = buildDayIndex(days);
+    return buildTints(resolveAll(rows, idx), idx, mode, lang);
   } catch (err) {
     ctx.log.warn('dayTintProvider failed', {
       tripId,
